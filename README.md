@@ -14,6 +14,23 @@ above, and Antigravity shows each of its model groups.
 | `Claude ...` | The first read hasn't finished |
 | `Claude -` | The limits could not be read |
 
+## Money and resets
+
+A provider's balance or spend follows its limits, when CodexBar reports one:
+
+| Looks like | Meaning |
+| --- | --- |
+| `$12.30 left` | A prepaid balance, red at zero |
+| `Extra $12/$50` | Spend against a budget |
+| `€2.50 spent` | Spend with no budget |
+| `Pi $4.20 today` | Today's spend, priced from local logs |
+
+`pi` shows today's spend and is hidden while that is zero. Name any provider
+as `claude:cost` for its spend from local logs, which for a subscription is
+what the same tokens would cost on the API, not a bill.
+
+A limit under 40% left also shows the time until it resets, as `↻2h`.
+
 ## Styles
 
 ![The text, ticks, split and braille styles in a tmux status bar](docs/styles.png)
@@ -70,7 +87,7 @@ You can also skip the plugin file and call the script directly:
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| `@agent_usage_providers` | The agents to show, in order | `claude codex antigravity` |
+| `@agent_usage_providers` | The agents to show, in order | `claude codex antigravity pi` |
 | `@agent_usage_interval` | Seconds before a reading is read again, at least 60 | `300` |
 | `@agent_usage_codexbar` | The path of the CodexBar CLI | `codexbar` |
 | `@agent_usage_fg` | The colour of the text around each percentage or bar | `default` |
@@ -84,7 +101,7 @@ You can also skip the plugin file and call the script directly:
 Name each provider by itself: CodexBar's `all` and `both` are ignored. A
 provider can name the source CodexBar reads it from, as `claude:oauth`. The
 defaults are `claude:cli`, `codex:oauth` and `antigravity:cli`, and any other
-provider CodexBar knows is read with `auto`.
+provider CodexBar knows is read with `auto`. `pi` defaults to `cost`.
 
 ## Colours on a coloured bar
 
