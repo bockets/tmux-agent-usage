@@ -255,6 +255,11 @@ check "shows a credit debt beside limits" "Codex 5h $(g 90) · #[fg=red]-5 cr#[f
 money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
 reading codex >/dev/null
 
+money deepseek '[{"usage": {"primary": {"usedPercent": 0, "resetDescription": "$1.25K (Paid: $1.25K)"}}}]'
+check "keeps a balance's magnitude" "deepseek \$1.25K left" "$(reading deepseek)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+
 money pi-cost '[{"sessionCostUSD": 0}]'
 check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
 

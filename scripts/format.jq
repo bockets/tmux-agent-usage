@@ -51,7 +51,7 @@ def window_balance:
   | .primary
   | select(type == "object" and .windowMinutes == null)
   | .resetDescription // ""
-  | capture("(?<amount>-?[$¥€]-?[0-9][0-9,.]*)").amount;
+  | capture("(?<amount>-?[$¥€]-?[0-9][0-9,.]*[KMB]?)(?=$|[\\s·(])").amount;
 
 def cost_balance:
   (.balance | type) == "number"
