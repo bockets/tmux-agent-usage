@@ -95,7 +95,7 @@ You can also skip the plugin file and call the script directly:
 | `@agent_usage_fg` | The colour of the text around each percentage or bar | `default` |
 | `@agent_usage_bg` | The background behind the line | `default` |
 | `@agent_usage_style` | `text`, `ticks`, `split` or `braille` | `text` |
-| `@agent_usage_numbers` | In a bar style, `low` shows a percentage under 40% and `never` hides it | `low` |
+| `@agent_usage_numbers` | In a bar style, `low` shows a percentage under 40% and `never` hides it and the reset time | `low` |
 
     set -g @agent_usage_providers 'codex claude'
     set -g @agent_usage_interval '600'
