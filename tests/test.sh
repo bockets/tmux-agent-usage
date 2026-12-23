@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+unset TMUX AGENT_USAGE_PROVIDERS AGENT_USAGE_INTERVAL AGENT_USAGE_FG AGENT_USAGE_TIMEOUT
+export XDG_CACHE_HOME=$tmp/cache FIXTURES=$PWD/tests/fixtures CALLS=$tmp/calls PATH=$tmp/bin:$PATH
+cache=$XDG_CACHE_HOME/tmux-agent-usage
+failures=0
+
+mkdir "$tmp/bin"
+cat >"$tmp/bin/codexbar" <<'STUB'
+#!/usr/bin/env bash
+echo "$3 $5" >>"$CALLS"
+sleep "${DELAY:-0}"
+cat "$FIXTURES/$3.json" 2>/dev/null || echo 'not json'
+STUB
+chmod +x "$tmp/bin/codexbar"
+
+check() {
+  if [ "$2" = "$3" ]; then
+    echo "ok - $1"
+  else
+    printf 'not ok - %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3"
+    failures=$((failures + 1))
+  fi
+}
+
+run() {
+  scripts/agent-usage.sh
+}
+
+settle() {
+  sleep 0.5
+  perl -MFcntl=:flock -e 'alarm 20; open my $lock, ">>", shift or die; flock $lock, LOCK_EX or die' "$cache/lock" || {
+    echo "not ok - the refresh did not finish"
+    exit 1
+  }
+}
+
+calls() {
+  sort "$CALLS" | tr '\n' ,
+}
+
+g() { printf '#[fg=green]%s%%#[fg=default]' "$1"; }
+y() { printf '#[fg=yellow]%s%%#[fg=default]' "$1"; }
+r() { printf '#[fg=red]%s%%#[fg=default]' "$1"; }
+
+export DELAY=2
+start=$SECONDS
+check "shows placeholders before the first read" "Claude ... | Codex ... | Agy ..." "$(run)"
+check "returns without waiting for codexbar" yes "$([ $((SECONDS - start)) -lt 2 ] && echo yes || echo no)"
+run >/dev/null
+run >/dev/null
+settle
+check "reads each provider once while a read is running" "antigravity cli,claude cli,codex oauth," "$(calls)"
+export DELAY=0
+
+claude="Claude 5h $(g 88) 7d $(r 3) · Fable 7d $(y 21)"
+codex="Codex 5h $(g 91) 7d $(y 30)"
+agy="Agy Gemini 5h $(g 88) 7d $(g 74) · Claude 5h $(g 100) 7d $(g 100)"
+check "formats every provider" "$claude | $codex | $agy" "$(run)"
+
+: >"$CALLS"
+run >/dev/null
+settle
+check "serves a fresh cache without reading" "" "$(calls)"
+
+printf '1\nCodex old\n' >"$cache/codex-oauth.line"
+check "serves a stale cache while it refreshes" "Codex old" "$(AGENT_USAGE_PROVIDERS=codex run)"
+settle
+check "refreshes a stale cache" "$codex" "$(AGENT_USAGE_PROVIDERS=codex run)"
+
+export AGENT_USAGE_PROVIDERS="error edges missing:web ../bad codex:../bad all both"
+run >/dev/null
+settle
+edges="edges 1d $(g 40) 2h $(y 39) · Low 45m $(y 15) · Out ##1 7d $(r 0) · Red $(r 14)"
+check "handles errors, thresholds, labels and unreadable output" "error - | $edges | missing -" "$(run)"
+check "passes a provider's source through" yes "$(grep -q '^missing web$' "$CALLS" && echo yes || echo no)"
+
+check "returns to the chosen text colour after each percentage" \
+  "#[fg=white]Codex 5h #[fg=green]91%#[fg=white] 7d #[fg=yellow]30%#[fg=white]#[fg=default]" \
+  "$(AGENT_USAGE_PROVIDERS=codex AGENT_USAGE_FG=white run)"
+check "accepts a hex text colour in capitals" yes \
+  "$([[ $(AGENT_USAGE_PROVIDERS=codex AGENT_USAGE_FG='#AABBCC' run) == '#[fg=#AABBCC]'* ]] && echo yes || echo no)"
+
+rm -rf "$cache"
+: >"$CALLS"
+AGENT_USAGE_PROVIDERS="codex codex:oauth" run >/dev/null
+settle
+check "reads a repeated provider once" "codex oauth," "$(calls)"
+
+check "keeps a reading per source" "codex ..." \
+  "$(out=$(AGENT_USAGE_PROVIDERS=codex:web run); echo "${out/Codex/codex}")"
+settle
+
+printf '%s\nCodex future\n' "$(($(date +%s) + 9999))" >"$cache/codex-oauth.line"
+AGENT_USAGE_PROVIDERS=codex run >/dev/null
+settle
+check "refreshes a reading stamped in the future" "$codex" "$(AGENT_USAGE_PROVIDERS=codex run)"
+
+cat >"$tmp/hung" <<'STUB'
+#!/usr/bin/env bash
+sleep 30 &
+echo $! >"$CHILD"
+wait
+STUB
+chmod +x "$tmp/hung"
+rm -rf "$cache"
+mkdir "$tmp/hung-bin"
+mv "$tmp/hung" "$tmp/hung-bin/codexbar"
+CHILD=$tmp/child PATH=$tmp/hung-bin:$PATH AGENT_USAGE_TIMEOUT=1 AGENT_USAGE_PROVIDERS=codex run >/dev/null
+settle
+check "shows a dash for a read that hangs" "Codex -" "$(AGENT_USAGE_PROVIDERS=codex run)"
+check "stops the hung read's child processes" no "$(kill -0 "$(cat "$tmp/child")" 2>/dev/null && echo yes || echo no)"
+
+export AGENT_USAGE_PROVIDERS=grouped
+cat >"$tmp/grouped.json" <<'JSON'
+[{"usage": {"primary": {"usedPercent": 1, "windowMinutes": 300}, "tertiary": {"usedPercent": 2, "windowMinutes": 10080},
+  "extraRateWindows": [{"title": "Fable weekly", "window": {"usedPercent": 3, "windowMinutes": 10080}}]}}]
+JSON
+FIXTURES=$tmp run >/dev/null
+settle
+check "keeps the main and tertiary windows outside Antigravity" \
+  "grouped 5h $(g 99) 7d $(g 98) · Fable weekly 7d $(g 97)" "$(run)"
+
+exit $((failures > 0))

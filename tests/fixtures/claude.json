@@ -1,0 +1,30 @@
+[
+  {
+    "provider": "claude",
+    "source": "claude",
+    "usage": {
+      "primary": {
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-23T20:20:00Z",
+        "usedPercent": 12
+      },
+      "secondary": {
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-25T07:00:00Z",
+        "usedPercent": 97
+      },
+      "tertiary": null,
+      "extraRateWindows": [
+        {
+          "window": {
+            "usedPercent": 79,
+            "resetsAt": "2026-12-25T07:00:00Z",
+            "windowMinutes": 10080
+          },
+          "id": "claude-weekly-scoped-fable",
+          "title": "Fable only"
+        }
+      ]
+    }
+  }
+]

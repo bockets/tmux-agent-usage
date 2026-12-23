@@ -1,0 +1,9 @@
+[{"provider": "edges", "usage": {
+  "primary": {"usedPercent": 60, "windowMinutes": 1440},
+  "secondary": {"usedPercent": 61, "windowMinutes": 120},
+  "extraRateWindows": [
+    {"title": "Low only", "window": {"usedPercent": 85, "windowMinutes": 45}},
+    {"title": "Out #1", "window": {"usedPercent": 130, "windowMinutes": 10080}},
+    {"title": "Red", "window": {"usedPercent": 86}}
+  ]
+}}]

@@ -1,0 +1,20 @@
+[
+  {
+    "provider": "codex",
+    "source": "oauth",
+    "usage": {
+      "primary": {
+        "usedPercent": 9,
+        "windowMinutes": 300,
+        "resetsAt": "2026-12-23T20:28:40Z"
+      },
+      "secondary": {
+        "usedPercent": 70,
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-26T23:15:59Z"
+      },
+      "tertiary": null,
+      "extraRateWindows": null
+    }
+  }
+]

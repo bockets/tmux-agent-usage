@@ -1,0 +1,97 @@
+# tmux-agent-usage
+
+What is left of your coding agents' subscription limits, in the tmux status
+bar: Claude Code, Codex and Antigravity.
+
+    Claude 5h 88% 7d 3% · Fable 7d 21% | Codex 5h 86% 7d 29% | Agy Gemini 5h 88% 7d 74% · Claude 5h 100% 7d 100%
+
+Each percentage is what is left of that window: green, yellow under 40% and red
+under 15%. A model with a limit of its own follows its agent, such as `Fable`
+above, and Antigravity shows each of its model groups.
+
+| Shows | Meaning |
+| --- | --- |
+| `Claude ...` | The first read hasn't finished |
+| `Claude -` | The limits could not be read |
+
+## Needs
+
+- tmux 3.0 or later, `bash`, `jq` and `perl`
+- The [CodexBar](https://github.com/steipete/CodexBar) CLI:
+
+      brew install steipete/tap/codexbar
+
+- Each agent's own CLI, signed in: `claude`, `codex` and `agy`
+
+## Install
+
+Put `#{agent_usage}` where you want the line in `status-left` or
+`status-right`, and give that side room: tmux cuts `status-left` at 10
+characters and `status-right` at 40 unless you say otherwise.
+
+    set -g status-right '#{agent_usage}'
+    set -g status-right-length 200
+
+Then load the plugin, after those lines.
+
+With [TPM](https://github.com/tmux-plugins/tpm), and `prefix` + `I` to fetch it:
+
+    set -g @plugin 'git@github.com:bockets/tmux-agent-usage'
+
+Or clone it and run it yourself:
+
+    run-shell ~/code/tmux-agent-usage/tmux-agent-usage.tmux
+
+You can also skip the plugin file and call the script directly:
+
+    set -g status-right '#(~/code/tmux-agent-usage/scripts/agent-usage.sh)'
+
+## Options
+
+| Option | What it does | Default |
+| --- | --- | --- |
+| `@agent_usage_providers` | The agents to show, in order | `claude codex antigravity` |
+| `@agent_usage_interval` | Seconds before a reading is read again, at least 60 | `300` |
+| `@agent_usage_codexbar` | The path of the CodexBar CLI | `codexbar` |
+| `@agent_usage_fg` | The colour of the text around each percentage | `default` |
+
+    set -g @agent_usage_providers 'codex claude'
+    set -g @agent_usage_interval '600'
+
+Name each provider by itself: CodexBar's `all` and `both` are ignored. A
+provider can name the source CodexBar reads it from, as `claude:oauth`. The
+defaults are `claude:cli`, `codex:oauth` and `antigravity:cli`, and any other
+provider CodexBar knows is read with `auto`.
+
+## Colours on a coloured bar
+
+Green and yellow are hard to read on tmux's default green bar. Give the line a
+dark background of its own, and name the text colour to go with it:
+
+    set -g @agent_usage_fg 'white'
+    set -g status-right '#[bg=black] #{agent_usage} #[default]'
+
+Without `@agent_usage_fg`, the text takes the foreground of `status-style`.
+
+## How it reads
+
+The script prints the last reading from
+`${XDG_CACHE_HOME:-~/.cache}/tmux-agent-usage` and returns at once. When a
+reading is older than the interval, it starts one background refresh, which
+runs for each old provider:
+
+    codexbar usage --provider ID --source SOURCE --json
+
+A read that takes over 60 seconds is stopped. Claude's takes about 12. tmux asks
+for the line every `status-interval`, so a new reading appears within that long
+of arriving.
+
+Only the percentages and window names are kept. CodexBar's output also holds
+account emails; it passes through a file that is already deleted when CodexBar writes
+to it, so an interrupted read leaves nothing behind.
+
+To see why a provider shows `-`, run its command above yourself.
+
+## Tests
+
+    tests/test.sh

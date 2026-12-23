@@ -1,0 +1,54 @@
+[
+  {
+    "provider": "antigravity",
+    "source": "cli",
+    "usage": {
+      "primary": {
+        "windowMinutes": 10080,
+        "resetsAt": "2026-12-28T23:10:50Z",
+        "usedPercent": 26.106691360473633
+      },
+      "secondary": {
+        "windowMinutes": 300,
+        "usedPercent": 0
+      },
+      "tertiary": null,
+      "extraRateWindows": [
+        {
+          "title": "Gemini 5-hour",
+          "id": "antigravity-quota-summary-gemini-5h",
+          "window": {
+            "resetsAt": "2026-12-23T18:52:32Z",
+            "usedPercent": 11.872822046279907,
+            "windowMinutes": 300
+          }
+        },
+        {
+          "title": "Gemini weekly",
+          "id": "antigravity-quota-summary-gemini-weekly",
+          "window": {
+            "resetsAt": "2026-12-28T23:10:50Z",
+            "usedPercent": 26.106691360473633,
+            "windowMinutes": 10080
+          }
+        },
+        {
+          "title": "Claude 5-hour",
+          "id": "antigravity-quota-summary-3p-5h",
+          "window": {
+            "usedPercent": 0,
+            "windowMinutes": 300
+          }
+        },
+        {
+          "title": "Claude weekly",
+          "id": "antigravity-quota-summary-3p-weekly",
+          "window": {
+            "usedPercent": 0,
+            "windowMinutes": 10080
+          }
+        }
+      ]
+    }
+  }
+]
