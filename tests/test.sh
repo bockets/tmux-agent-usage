@@ -195,6 +195,8 @@ money linkup '[{"usage": {"details": [{"title": "Account balance", "rows": [{"la
 money meshy '[{"usage": {"details": [{"title": "Credits", "rows": [{"label": "Balance", "value": "1,200"}]}]}}]'
 money factory '[{"usage": {"providerCost": {"used": 6.5, "limit": 0, "currencyCode": "USD", "period": "Extra usage balance"}}}]'
 money capped '[{"usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}, "providerCost": {"used": 45, "limit": 50, "currencyCode": "USD"}}}]'
+check "drops a banked reset once it expires" "Codex 5h $(g 90)|yes" \
+  "$(AGENT_USAGE_PROVIDERS=codex AGENT_USAGE_NOW=1893456000 run)|$([[ $(AGENT_USAGE_STYLE=ticks AGENT_USAGE_PROVIDERS=codex run) == *+1* ]] && echo no || echo yes)"
 money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
 money spender '[{"usage": {"providerCost": {"used": 2.5, "limit": 0, "currencyCode": "EUR"}}}]'
 

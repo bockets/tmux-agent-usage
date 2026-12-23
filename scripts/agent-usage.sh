@@ -95,6 +95,11 @@ duration() {
 
 countdowns() {
   local marker=' (↻|\()\{[re]:([0-9]+)\}\)?' clock=${AGENT_USAGE_NOW:-$(date +%s)} seconds span left
+  local banked='( · | )?(\+[0-9]+|[0-9]+ resets?) \(\{e:([0-9]+)\}\)' rest=$line
+  while [[ $rest =~ $banked ]]; do
+    [ "${BASH_REMATCH[3]}" -gt "$clock" ] || line=${line/"${BASH_REMATCH[0]}"/}
+    rest=${rest#*"${BASH_REMATCH[0]}"}
+  done
   while [[ $line =~ $marker ]]; do
     seconds=$((BASH_REMATCH[2] - clock))
     left=
