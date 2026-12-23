@@ -16,6 +16,8 @@ above, and Antigravity shows each of its model groups.
 
 ## Money and resets
 
+![Spend, a balance and reset times in the text and ticks styles](docs/money.png)
+
 A provider's balance or spend follows its limits, when CodexBar reports one:
 
 | Looks like | Meaning |
