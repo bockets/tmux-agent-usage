@@ -26,19 +26,13 @@ older() {
 
 load() {
   local i
-  at=0 segment=
+  at=0 day= segment=
   [ -r "$cache/$key.line" ] && {
-    read -r at
+    read -r at day
     for ((i = 0; i <= row; i++)); do IFS= read -r segment; done
   } <"$cache/$key.line"
   [ -n "$segment" ] || at=0
-  [ "$source" != cost ] || [ "$at" -ge "$midnight" ] || at=0 segment=
-}
-
-start_of_day() {
-  local hours minutes seconds
-  read -r hours minutes seconds <<<"$(date '+%H %M %S')"
-  midnight=$(($(date +%s) - 10#$hours * 3600 - 10#$minutes * 60 - 10#$seconds))
+  [ "$source" != cost ] || [ "$day" = "$today" ] || at=0 segment=
 }
 
 limited() {
@@ -53,7 +47,7 @@ limited() {
 }
 
 fetch() {
-  local raw=$cache/$key.raw command=(usage --provider "$id" --source "$source" --json) failed="$name -"
+  local raw=$cache/$key.raw command=(usage --provider "$id" --source "$source" --json) failed="$name -" started=$(date +%F)
   [ "$source" != cost ] || {
     command=(cost --provider "$id" --format json)
     failed='#hide'
@@ -63,7 +57,7 @@ fetch() {
       "$codexbar" "${command[@]}") </dev/null >&3 2>/dev/null
   segment=$(jq -rs --arg id "$id" --arg name "$name" --arg source "$source" -f "$dir/format.jq" <&4 2>/dev/null)
   [ -n "$segment" ] || printf -v segment '%s\n' "$failed"{,,,,,,}
-  printf '%s\n%s\n' "$(date +%s)" "$segment" >"$cache/$key.tmp"
+  printf '%s %s\n%s\n' "$(date +%s)" "$started" "$segment" >"$cache/$key.tmp"
   mv "$cache/$key.tmp" "$cache/$key.line"
 }
 
@@ -72,7 +66,7 @@ refresh() {
   codexbar=$2
   shift 2
   umask 077
-  start_of_day
+  today=$(date +%F)
   for spec; do
     parse "$spec" || continue
     case $seen in *" $key "*) continue ;; esac
@@ -130,7 +124,7 @@ show() {
   fi
 
   mkdir -p -m 700 "$cache"
-  start_of_day
+  today=$(date +%F)
   now=$(date +%s)
   for spec in $providers; do
     parse "$spec" || continue

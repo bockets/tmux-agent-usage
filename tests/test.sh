@@ -226,7 +226,7 @@ check "keeps only the amount from a detail row" "linkup \$3.00 left" "$(reading 
 
 money pi-cost '[{"sessionCostUSD": 4.2}]'
 reading pi >/dev/null
-printf '%s\nPi $9.99 today\n' "$(($(date +%s) - 90000))" >"$cache/pi-cost.line"
+printf '%s 2000-01-01\nPi $9.99 today\n' "$(date +%s)" >"$cache/pi-cost.line"
 check "drops an earlier day's spend however long the interval" "" \
   "$(AGENT_USAGE_PROVIDERS=pi AGENT_USAGE_INTERVAL=999999 run)"
 settle
@@ -236,6 +236,15 @@ money pi-cost '[{"sessionCostUSD": 0.001}]'
 check "hides spend under a cent" "" "$(reading pi)"
 money deepseek '[{"usage": {"primary": {"usedPercent": 100, "resetDescription": "$-8.50"}}}]'
 check "marks a minus after the symbol as depleted" "deepseek #[fg=red]\$-8.50#[fg=default] left" "$(reading deepseek)"
+
+money codex '[{"credits": {"remaining": 0}, "usage": {}}]'
+check "shows an empty credit balance when there is nothing else" "Codex #[fg=red]0 cr#[fg=default] left" "$(reading codex)"
+money codex '[{"credits": {"remaining": 0}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+check "leaves out an empty credit balance beside limits" "Codex 5h $(g 90)" "$(reading codex)"
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $-8.50"}}}]'
+check "reads a debt from the plan line" "moonshot #[fg=red]\$-8.50#[fg=default] left" "$(reading moonshot)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
 
 money pi-cost '[{"sessionCostUSD": 0}]'
 check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
