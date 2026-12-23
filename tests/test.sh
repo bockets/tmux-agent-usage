@@ -224,6 +224,19 @@ check "keeps only the amount from the plan line" "moonshot \$7.00 left" "$(readi
 money linkup '[{"usage": {"details": [{"title": "Account balance", "rows": [{"label": "Balance", "value": "$3.00 for someone@example.com"}]}]}}]'
 check "keeps only the amount from a detail row" "linkup \$3.00 left" "$(reading linkup)"
 
+money pi-cost '[{"sessionCostUSD": 4.2}]'
+reading pi >/dev/null
+printf '%s\nPi $9.99 today\n' "$(($(date +%s) - 90000))" >"$cache/pi-cost.line"
+check "drops an earlier day's spend however long the interval" "" \
+  "$(AGENT_USAGE_PROVIDERS=pi AGENT_USAGE_INTERVAL=999999 run)"
+settle
+check "reads today's spend again" "Pi \$4.20 today" "$(AGENT_USAGE_PROVIDERS=pi run)"
+
+money pi-cost '[{"sessionCostUSD": 0.001}]'
+check "hides spend under a cent" "" "$(reading pi)"
+money deepseek '[{"usage": {"primary": {"usedPercent": 100, "resetDescription": "$-8.50"}}}]'
+check "marks a minus after the symbol as depleted" "deepseek #[fg=red]\$-8.50#[fg=default] left" "$(reading deepseek)"
+
 money pi-cost '[{"sessionCostUSD": 0}]'
 check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
 

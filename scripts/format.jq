@@ -39,7 +39,7 @@ def money($code; digits):
     else "\($sign)\($number) \($code | escaped)"
     end;
 
-def balance($value): {kind: "balance", value: $value, left: (if $value | test("^-|^[^1-9]*$") then 0 else null end)};
+def balance($value): {kind: "balance", value: $value, left: (if $value | test("^[^0-9]*-|^[^1-9]*$") then 0 else null end)};
 
 def only_amount:
   capture("^\\s*(?<amount>-?(?:CN)?[$¥€£]?[0-9][0-9,.]*[KMB]?(?: (?:points|credits|DIEM|[A-Z]{3}))?)").amount;
@@ -192,7 +192,7 @@ def graphs($money; $style; $numbers):
   end;
 
 def spent:
-  if type == "object" and (.sessionCostUSD | type) == "number" and .sessionCostUSD > 0
+  if type == "object" and (.sessionCostUSD | type) == "number" and (.sessionCostUSD * 100 | round) > 0
   then "\($name | escaped) \(.sessionCostUSD | money("USD"; amount))"
   else "#hide"
   end;
