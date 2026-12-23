@@ -2,7 +2,7 @@
 cd "$(dirname "$0")/.." || exit 1
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
-unset TMUX AGENT_USAGE_PROVIDERS AGENT_USAGE_INTERVAL AGENT_USAGE_FG AGENT_USAGE_TIMEOUT
+unset TMUX AGENT_USAGE_PROVIDERS AGENT_USAGE_INTERVAL AGENT_USAGE_FG AGENT_USAGE_TIMEOUT AGENT_USAGE_BG AGENT_USAGE_STYLE AGENT_USAGE_NUMBERS
 export XDG_CACHE_HOME=$tmp/cache FIXTURES=$PWD/tests/fixtures CALLS=$tmp/calls PATH=$tmp/bin:$PATH
 cache=$XDG_CACHE_HOME/tmux-agent-usage
 failures=0
@@ -88,6 +88,59 @@ rm -rf "$cache"
 AGENT_USAGE_PROVIDERS="codex codex:oauth" run >/dev/null
 settle
 check "reads a repeated provider once" "codex oauth," "$(calls)"
+
+cell() { printf '#[fg=colour%s,bg=colour%s]%s' "$1" "$2" "$3"; }
+end='#[fg=default]#[bg=default]'
+low() { printf ' #[fg=colour%s]%s%%#[fg=default]' "$1" "$2"; }
+styled() {
+  AGENT_USAGE_PROVIDERS=${2:-codex} AGENT_USAGE_STYLE=$1 run
+}
+
+rm -rf "$cache"
+AGENT_USAGE_PROVIDERS="claude codex antigravity" run >/dev/null
+settle
+check "draws a column per window" \
+  "Cx $(cell 40 238 █)$(cell 220 238 ▃)$end$(low 220 30)" "$(styled ticks)"
+check "draws one window above the other" \
+  "Cx $(for i in 1 2 3 4 5 6; do cell 40 "$([ $i -le 2 ] && echo 136 || echo 238)" ▀; done)$end$(low 220 30)" "$(styled split)"
+check "draws both windows in braille" \
+  "Cx $(cell 220 238 ⣿⡟⠛⠛⠛)$end$(low 220 30)" "$(styled braille)"
+check "leaves out low numbers on request" \
+  "Cx $(cell 40 238 █)$(cell 220 238 ▃)$end" "$(AGENT_USAGE_NUMBERS=never styled ticks)"
+check "shortens the names of every meter" \
+  "Cl $(cell 40 238 █)$(cell 196 238 ▁)$end$(low 196 3) F$(cell 220 238 ▂)$end$(low 220 21)  Gm $(cell 40 238 █)$(cell 40 238 ▆)$end  3p $(cell 40 238 █)$(cell 40 238 █)$end" \
+  "$(styled ticks "claude antigravity")"
+check "restores the chosen background after each bar" yes \
+  "$([[ $(AGENT_USAGE_BG=black styled ticks) == '#[bg=black]Cx '*'#[fg=default]#[bg=black]'*'#[bg=default]' ]] && echo yes || echo no)"
+styled split error >/dev/null
+settle
+check "shows a dash in a bar style" "Er -" "$(styled split error)"
+
+cat >"$tmp/swapped.json" <<'JSON'
+[{"usage": {"primary": {"usedPercent": 100, "windowMinutes": 10080}, "secondary": {"usedPercent": 0, "windowMinutes": 300},
+  "extraRateWindows": [{"title": "Two\nlines", "window": {"usedPercent": 0, "windowMinutes": 10080}}]}}]
+JSON
+FIXTURES=$tmp styled ticks swapped >/dev/null
+settle
+check "draws the shorter window first and keeps a broken title on one line" \
+  "Sw $(cell 40 238 █)$(cell 196 238 ' ')$end$(low 196 0) T$(cell 40 238 █)$end" "$(styled ticks swapped)"
+
+mkdir "$tmp/untimed"
+cat >"$tmp/untimed/antigravity.json" <<'JSON'
+[{"usage": {"extraRateWindows": [{"title": "Gemini weekly", "window": {"usedPercent": 0}},
+  {"title": "Gemini 5-hour", "window": {"usedPercent": 100}}]}}]
+JSON
+rm -f "$cache/antigravity-cli.line"
+FIXTURES=$tmp/untimed styled ticks antigravity >/dev/null
+settle
+check "orders windows by their names when no length is given" \
+  "Gm $(cell 196 238 ' ')$(cell 40 238 █)$end$(low 196 0)" "$(styled ticks antigravity)"
+
+printf '%s\nCodex old\n' "$(date +%s)" >"$cache/codex-oauth.line"
+styled ticks >/dev/null
+settle
+check "rereads a cache that lacks the chosen style" yes \
+  "$([[ $(styled ticks) == 'Cx #['* ]] && echo yes || echo no)"
 
 check "keeps a reading per source" "codex ..." \
   "$(out=$(AGENT_USAGE_PROVIDERS=codex:web run); echo "${out/Codex/codex}")"

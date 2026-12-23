@@ -24,8 +24,13 @@ older() {
 }
 
 load() {
+  local i
   at=0 segment=
-  [ -r "$cache/$key.line" ] && { read -r at; IFS= read -r segment; } <"$cache/$key.line"
+  [ -r "$cache/$key.line" ] && {
+    read -r at
+    for ((i = 0; i <= row; i++)); do IFS= read -r segment; done
+  } <"$cache/$key.line"
+  [ -n "$segment" ] || at=0
 }
 
 limited() {
@@ -45,12 +50,13 @@ fetch() {
     (cd "$cache" && unset TMUX TMUX_PANE && limited "${AGENT_USAGE_TIMEOUT:-60}" \
       "$codexbar" usage --provider "$id" --source "$source" --json) </dev/null >&3 2>/dev/null
   segment=$(jq -rs --arg id "$id" --arg name "$name" -f "$dir/format.jq" <&4 2>/dev/null)
-  printf '%s\n%s\n' "$(date +%s)" "${segment:-$name -}" >"$cache/$key.tmp"
+  [ -n "$segment" ] || printf -v segment '%s\n' "$name -"{,,,,,,}
+  printf '%s\n%s\n' "$(date +%s)" "$segment" >"$cache/$key.tmp"
   mv "$cache/$key.tmp" "$cache/$key.line"
 }
 
 refresh() {
-  local interval=$1 spec seen=' '
+  local interval=$1 spec seen=' ' row=6
   codexbar=$2
   shift 2
   umask 077
@@ -64,11 +70,17 @@ refresh() {
   wait
 }
 
+restore() {
+  local from="#[$1=default]" to="#[$1=$2]"
+  case $2 in default | *[!a-zA-Z0-9#]*) return ;; esac
+  line=$to${line//"$from"/$to}$from
+}
+
 show() {
-  local providers= interval= codexbar= fg= spec line= stale= now reset='#[fg=default]' restore
+  local providers= interval= codexbar= fg= bg= style= numbers= row=0 separator=' | ' spec line= stale= now
   if [ -n "$TMUX" ]; then
-    IFS='|' read -r providers interval codexbar fg <<<"$(tmux display-message -p \
-      '#{@agent_usage_providers}|#{@agent_usage_interval}|#{@agent_usage_codexbar}|#{@agent_usage_fg}' 2>/dev/null)"
+    IFS='|' read -r providers interval codexbar fg bg style numbers <<<"$(tmux display-message -p \
+      '#{@agent_usage_providers}|#{@agent_usage_interval}|#{@agent_usage_codexbar}|#{@agent_usage_fg}|#{@agent_usage_bg}|#{@agent_usage_style}|#{@agent_usage_numbers}' 2>/dev/null)"
   fi
   providers=${providers:-${AGENT_USAGE_PROVIDERS:-claude codex antigravity}}
   interval=${interval:-${AGENT_USAGE_INTERVAL:-300}}
@@ -76,14 +88,23 @@ show() {
   [ "$interval" -ge 60 ] || interval=60
   codexbar=${codexbar:-$(command -v codexbar)}
   fg=${fg:-${AGENT_USAGE_FG:-default}}
-  case $fg in *[!a-zA-Z0-9#]*) fg=default ;; esac
+  bg=${bg:-${AGENT_USAGE_BG:-default}}
+  case ${style:-$AGENT_USAGE_STYLE} in
+    ticks) row=1 ;;
+    split) row=2 ;;
+    braille) row=3 ;;
+  esac
+  if [ "$row" != 0 ]; then
+    separator='  '
+    [ "${numbers:-$AGENT_USAGE_NUMBERS}" != never ] || row=$((row + 3))
+  fi
 
   mkdir -p -m 700 "$cache"
   now=$(date +%s)
   for spec in $providers; do
     parse "$spec" || continue
     load
-    line="$line${line:+ | }${segment:-$name ...}"
+    line="$line${line:+$separator}${segment:-$name ...}"
     older "$now" "$interval" && stale=1
   done
   if [ -n "$stale" ]; then
@@ -91,10 +112,8 @@ show() {
       "$cache/lock" "$BASH" "$dir/agent-usage.sh" refresh "$interval" "$codexbar" $providers \
       </dev/null >/dev/null 2>&1 &
   fi
-  if [ "$fg" != default ]; then
-    restore="#[fg=$fg]"
-    line=$restore${line//"$reset"/$restore}$reset
-  fi
+  restore fg "$fg"
+  restore bg "$bg"
   printf '%s\n' "$line"
 }
 
