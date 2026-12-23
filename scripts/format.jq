@@ -79,7 +79,7 @@ def short:
   {"claude": "Cl", "codex": "Cx", "antigravity": "Ag"}[$id] // (($id | initials) + $id[1:2]);
 
 def graph($style; $numbers):
-  (.windows | sort_by(.minutes // infinite))
+  (.windows | sort_by(.minutes // {"5h": 300, "7d": 10080}[.label] // infinite))
   | (if $style == "ticks" then ticks elif $style == "split" then split else braille end)
   + (([.[].left] | min) as $worst
      | if $numbers and $worst < 40 then " " + ($worst | percent(tone)) else "" end);

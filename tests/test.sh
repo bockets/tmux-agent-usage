@@ -125,6 +125,17 @@ settle
 check "draws the shorter window first and keeps a broken title on one line" \
   "Sw $(cell 40 238 █)$(cell 196 238 ' ')$end$(low 196 0) T$(cell 40 238 █)$end" "$(styled ticks swapped)"
 
+mkdir "$tmp/untimed"
+cat >"$tmp/untimed/antigravity.json" <<'JSON'
+[{"usage": {"extraRateWindows": [{"title": "Gemini weekly", "window": {"usedPercent": 0}},
+  {"title": "Gemini 5-hour", "window": {"usedPercent": 100}}]}}]
+JSON
+rm -f "$cache/antigravity-cli.line"
+FIXTURES=$tmp/untimed styled ticks antigravity >/dev/null
+settle
+check "orders windows by their names when no length is given" \
+  "Gm $(cell 196 238 ' ')$(cell 40 238 █)$end$(low 196 0)" "$(styled ticks antigravity)"
+
 printf '%s\nCodex old\n' "$(date +%s)" >"$cache/codex-oauth.line"
 styled ticks >/dev/null
 settle
