@@ -31,7 +31,7 @@ A provider's balance or spend follows its limits, when CodexBar reports one:
 as `claude:cost` for its spend from local logs, which for a subscription is
 what the same tokens would cost on the API, not a bill.
 
-A limit under 40% left also shows the time until it resets, as `↻2h`.
+Codex's banked limit resets show as `1 reset (2d)`, `+1 (2d)` in a bar style,\nwith the time left to use the next one.\n\nA limit under 40% left also shows the time until it resets, as `↻2h`.
 
 ## Styles
 

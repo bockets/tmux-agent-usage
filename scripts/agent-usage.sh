@@ -83,18 +83,25 @@ restore() {
   line=$to${line//"$from"/$to}$from
 }
 
+duration() {
+  if [ "$1" -ge 86400 ]; then
+    span=$(($1 / 86400))d
+  elif [ "$1" -ge 3600 ]; then
+    span=$(($1 / 3600))h
+  else
+    span=$((($1 + 59) / 60))m
+  fi
+}
+
 countdowns() {
-  local marker=' ↻\{r:([0-9]+)\}' clock=${AGENT_USAGE_NOW:-$(date +%s)} seconds left
+  local marker=' (↻|\()\{[re]:([0-9]+)\}\)?' clock=${AGENT_USAGE_NOW:-$(date +%s)} seconds span left
   while [[ $line =~ $marker ]]; do
-    seconds=$((BASH_REMATCH[1] - clock))
-    if [ "$seconds" -le 0 ]; then
-      left=
-    elif [ "$seconds" -ge 86400 ]; then
-      left=" ↻$((seconds / 86400))d"
-    elif [ "$seconds" -ge 3600 ]; then
-      left=" ↻$((seconds / 3600))h"
-    else
-      left=" ↻$(((seconds + 59) / 60))m"
+    seconds=$((BASH_REMATCH[2] - clock))
+    left=
+    if [ "$seconds" -gt 0 ]; then
+      duration "$seconds"
+      left=" ↻$span"
+      [ "${BASH_REMATCH[1]}" = ↻ ] || left=" ($span)"
     fi
     line=${line/"${BASH_REMATCH[0]}"/$left}
   done

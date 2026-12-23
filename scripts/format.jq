@@ -136,9 +136,13 @@ def coloured(tint):
   end;
 
 def money_text($windowed):
+  if .kind == "reset" then "\(.count) reset\(if .count == 1 then "" else "s" end)\(.expires)" else
   (if .kind == "budget" and $windowed then "Extra " else "" end)
   + coloured(named_tone)
-  + (if .kind == "balance" then " left" else "" end);
+  + (if .kind == "balance" then " left" else "" end)
+  end;
+
+def money_graph: if .kind == "reset" then "+\(.count)\(.expires)" else coloured(tone) end;
 
 def steps($cells): . * $cells / 100 | ceil;
 def pairs: . as $all | range(0; length; 2) | $all[.:. + 2] | [.[0].left, (.[1].left // .[0].left), length == 1];
@@ -188,8 +192,15 @@ def graphs($money; $style; $numbers):
        [[.[] | (.title | .[0:1] | escaped) + graph($style; $numbers)] | join(" ")]
      end) as $bars
     | (if $id == "antigravity" and (.[0].title // "") != "" then "" else "\(short) " end)
-      + ($bars + [$money[] | coloured(tone)] | join(" "))
+      + ($bars + [$money[] | money_graph] | join(" "))
   end;
+
+def banked:
+  .resetCredits
+  | select(type == "object" and (.available | type) == "number" and .available > 0)
+  | { kind: "reset",
+      count: .available,
+      expires: (.nextExpiresAt // "" | epoch | if . == null then "" else " ({e:\(.)})" end) };
 
 def spent:
   if type == "object" and (.sessionCostUSD | type) == "number" and (.sessionCostUSD * 100 | round) > 0
@@ -206,7 +217,7 @@ def spent:
      else
        $row.usage // {}
        | [meters] as $meters
-       | [$meters, balances($row.credits.remaining; $meters != [])]
+       | [$meters, balances($row.credits.remaining; $meters != []) + [$row | banked]]
      end) as [$meters, $money]
     | "\($name | escaped) " + (
         if $meters == [] and $money == [] then "-"

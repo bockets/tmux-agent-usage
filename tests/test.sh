@@ -260,6 +260,15 @@ check "keeps a balance's magnitude" "deepseek \$1.25K left" "$(reading deepseek)
 money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
 reading codex >/dev/null
 
+money codex '[{"resetCredits": {"available": 1, "nextExpiresAt": "2030-01-01T00:00:00Z"}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+check "shows a banked reset and the time to use it" "Codex 5h $(g 90) · 1 reset (2d)" \
+  "$(AGENT_USAGE_PROVIDERS=codex AGENT_USAGE_NOW=$((1893456000 - 2 * 86400 - 60)) run)"
+check "shows a banked reset in a bar style" yes \
+  "$([[ $(AGENT_USAGE_STYLE=ticks AGENT_USAGE_PROVIDERS=codex AGENT_USAGE_NOW=$((1893456000 - 7200)) run) == *' +1 (2h)' ]] && echo yes || echo no)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+
 money pi-cost '[{"sessionCostUSD": 0}]'
 check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
 
