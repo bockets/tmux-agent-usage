@@ -7,20 +7,15 @@ def span:
   else "\(.)m"
   end;
 
-def percent:
-  (if . < 15 then "red" elif . < 40 then "yellow" else "green" end) as $colour
-  | "#[fg=\($colour)]\(.)%#[fg=default]";
-
 def window($named):
   select(type == "object" and (.usedPercent | type) == "number")
-  | ($named // (.windowMinutes | span)) as $label
-  | ([([(100 - .usedPercent + 0.5 | floor), 0] | max), 100] | min) as $left
-  | (if $label == "" then "" else "\($label) " end) + ($left | percent);
+  | { label: ($named // (.windowMinutes | span)),
+      left: ([([(100 - .usedPercent + 0.5 | floor), 0] | max), 100] | min) };
 
 def meter($title; windows):
   [windows]
   | select(length > 0)
-  | (if $title == "" then "" else "\($title | gsub("#"; "##")) " end) + join(" ");
+  | { title: $title, windows: . };
 
 def meters:
   (.extraRateWindows // []) as $extras
@@ -38,6 +33,65 @@ def meters:
       ($extras[] | . as $extra | meter(.title // "" | sub("\\s+only$"; ""); $extra.window | window(null)))
     end;
 
+def escaped: gsub("#"; "##");
+
+def named_tone: if . < 15 then "red" elif . < 40 then "yellow" else "green" end;
+def tone: if . < 15 then "colour196" elif . < 40 then "colour220" else "colour40" end;
+def shade: if . < 15 then "colour124" elif . < 40 then "colour136" else "colour28" end;
+
+def percent($colour): "#[fg=\($colour)]\(.)%#[fg=default]";
+
+def text:
+  (if .title == "" then "" else "\(.title | escaped) " end)
+  + ([.windows[] | (if .label == "" then "" else "\(.label) " end) + (.left | percent(named_tone))] | join(" "));
+
+def steps($cells): . * $cells / 100 | ceil;
+def pairs: . as $all | range(0; length; 2) | $all[.:. + 2] | [.[0].left, (.[1].left // .[0].left), length == 1];
+def drawn: . + "#[fg=default]#[bg=default]";
+
+def ticks:
+  [.[] | .left | "#[fg=\(tone),bg=colour238]" + (" ▁▂▃▄▅▆▇█" / "")[steps(8)]]
+  | add | drawn;
+
+def split:
+  [ pairs as [$top, $bottom, $single]
+    | ([range(6) as $i
+        | (if $i < ($top | steps(6)) then $top | tone else "colour238" end) as $upper
+        | (if $i >= ($bottom | steps(6)) then "colour238" elif $single then $bottom | tone else $bottom | shade end) as $lower
+        | "#[fg=\($upper),bg=\($lower)]▀"] | add)
+  ] | map(drawn) | join(" ");
+
+def braille:
+  [ pairs as [$top, $bottom, $single]
+    | ([range(5) as $i
+        | [ range(2) as $side
+            | ($i * 2 + $side) as $dot
+            | (if $dot < ($top | steps(10)) then [3, 24][$side] else 0 end),
+              (if $dot < ($bottom | steps(10)) then [68, 160][$side] else 0 end) ]
+        | [10240 + add] | implode] | add) as $dots
+    | "#[fg=\([$top, $bottom] | min | tone),bg=colour238]\($dots)"
+  ] | map(drawn) | join(" ");
+
+def initials: .[0:1] | ascii_upcase;
+
+def short:
+  {"claude": "Cl", "codex": "Cx", "antigravity": "Ag"}[$id] // (($id | initials) + $id[1:2]);
+
+def graph($style; $numbers):
+  .windows
+  | (if $style == "ticks" then ticks elif $style == "split" then split else braille end)
+  + (([.[].left] | min) as $worst
+     | if $numbers and $worst < 40 then " " + ($worst | percent(tone)) else "" end);
+
+def graphs($style; $numbers):
+  if . == [] then "\(short) -"
+  elif $id == "antigravity" and .[0].title != "" then
+    [.[] | "\({"Gemini": "Gm", "Claude": "3p"}[.title] // (.title[0:2] | escaped)) \(graph($style; $numbers))"] | join("  ")
+  else
+    "\(short) " + ([.[] | (.title | .[0:1] | escaped) + graph($style; $numbers)] | join(" "))
+  end;
+
 (.[0] | if type == "array" then .[0] else . end) as $row
 | (if ($row | type) != "object" or $row.error then [] else [$row.usage // {} | meters] end) as $meters
-| "\($name | gsub("#"; "##")) " + (if $meters == [] then "-" else $meters | join(" · ") end)
+| "\($name | escaped) " + (if $meters == [] then "-" else [$meters[] | text] | join(" · ") end),
+  ((true, false) as $numbers | ("ticks", "split", "braille") as $style | $meters | graphs($style; $numbers))

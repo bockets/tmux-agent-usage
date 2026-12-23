@@ -14,6 +14,26 @@ above, and Antigravity shows each of its model groups.
 | `Claude ...` | The first read hasn't finished |
 | `Claude -` | The limits could not be read |
 
+## Styles
+
+![The text, ticks, split and braille styles in a tmux status bar](docs/styles.png)
+
+The picture is drawn from tmux's output for sample readings.
+
+    set -g @agent_usage_style 'ticks'
+
+| Style | Looks like | Reads as |
+| --- | --- | --- |
+| `text` | `Codex 5h 79% 7d 28%` | Percent left of each window |
+| `ticks` | `Cx ▇▃ 28%` | A column per window, 5h then 7d: taller is more left |
+| `split` | `Cx ▀▀▀▀▀▀ 28%` | One bar, the 5h window on top and the 7d window below it |
+| `braille` | `Cx ⣿⡟⠛⠛⠀ 28%` | The same pair in finer steps, coloured by the lower window |
+
+The bar styles need 256 colours, and shorten names: `Cl` is Claude, `Cx` Codex,
+`Gm` Gemini, `3p` the Claude models in Antigravity, and `F` Claude's Fable
+limit. A limit with one window fills both halves of its bar. A change of style
+shows at tmux's next redraw.
+
 ## Needs
 
 - tmux 3.0 or later, `bash`, `jq` and `perl`
@@ -53,7 +73,10 @@ You can also skip the plugin file and call the script directly:
 | `@agent_usage_providers` | The agents to show, in order | `claude codex antigravity` |
 | `@agent_usage_interval` | Seconds before a reading is read again, at least 60 | `300` |
 | `@agent_usage_codexbar` | The path of the CodexBar CLI | `codexbar` |
-| `@agent_usage_fg` | The colour of the text around each percentage | `default` |
+| `@agent_usage_fg` | The colour of the text around each percentage or bar | `default` |
+| `@agent_usage_bg` | The background behind the line | `default` |
+| `@agent_usage_style` | `text`, `ticks`, `split` or `braille` | `text` |
+| `@agent_usage_numbers` | In a bar style, `low` shows a percentage under 40% and `never` hides it | `low` |
 
     set -g @agent_usage_providers 'codex claude'
     set -g @agent_usage_interval '600'
@@ -66,9 +89,10 @@ provider CodexBar knows is read with `auto`.
 ## Colours on a coloured bar
 
 Green and yellow are hard to read on tmux's default green bar. Give the line a
-dark background of its own, and name the text colour to go with it:
+dark background of its own, and name both colours so the line returns to them:
 
     set -g @agent_usage_fg 'white'
+    set -g @agent_usage_bg 'black'
     set -g status-right '#[bg=black] #{agent_usage} #[default]'
 
 Without `@agent_usage_fg`, the text takes the foreground of `status-style`.
