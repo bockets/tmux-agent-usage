@@ -42,7 +42,7 @@ def money($code; digits):
 def balance($value): {kind: "balance", value: $value, left: (if $value | test("^[^0-9]*-|^[^1-9]*$") then 0 else null end)};
 
 def only_amount:
-  capture("^\\s*(?<amount>-?(?:CN)?[$¥€£]?-?[0-9][0-9,.]*[KMB]?(?: (?:points|credits|DIEM|[A-Z]{3}))?)").amount;
+  capture("^\\s*(?<amount>-?(?:CN)?[$¥€£]?-?[0-9][0-9,.]*[KMB]?(?: (?:points|credits|DIEM|USD|CNY|EUR|GBP))?)(?=$|[\\s·(])").amount;
 
 def balance_window_provider: $id == "deepseek" or $id == "deepinfra" or $id == "venice";
 
@@ -64,7 +64,7 @@ def from_cost($windowed):
   | (.used // 0) as $used
   | (.limit // 0) as $limit
   | (if (.balance | type) == "number" then .balance elif cost_balance then $used else null end) as $balance
-  | (if $balance != null and ($code != "Credits" or $balance > 0 or ($windowed | not)) then balance($balance | money($code; amount)) else empty end),
+  | (if $balance != null and ($code != "Credits" or $balance != 0 or ($windowed | not)) then balance($balance | money($code; amount)) else empty end),
     (if $limit > 0 and ($used > 0 or ($windowed | not)) then
        { kind: "budget", value: "\($used | money($code; short_amount))/\($limit | money($code; short_amount))",
          left: ([(($limit - $used) * 100 / $limit), 0] | max) }
@@ -96,7 +96,7 @@ def balances($credits; $windowed):
     else
       $cost
       + (if $window != [] then $window
-         elif ($credits | type) == "number" and ($credits > 0 or ($windowed | not)) then [balance($credits | money("Credits"; short_amount))]
+         elif ($credits | type) == "number" and ($credits != 0 or ($windowed | not)) then [balance($credits | money("Credits"; short_amount))]
          else [from_details] as $details | if $details != [] then $details else [from_login] end
          end)
     end;

@@ -246,6 +246,15 @@ check "reads a debt from the plan line" "moonshot #[fg=red]\$-8.50#[fg=default] 
 money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
 reading codex >/dev/null
 
+money linkup '[{"usage": {"details": [{"title": "Credits", "rows": [{"label": "Remaining", "value": "40%"}]}]}}]'
+check "does not read a percentage as credits" "linkup -" "$(reading linkup)"
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $7.00 AARON@example.com"}}}]'
+check "keeps no part of an address after the amount" "moonshot \$7.00 left" "$(reading moonshot)"
+money codex '[{"credits": {"remaining": -5}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+check "shows a credit debt beside limits" "Codex 5h $(g 90) · #[fg=red]-5 cr#[fg=default] left" "$(reading codex)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+
 money pi-cost '[{"sessionCostUSD": 0}]'
 check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
 
