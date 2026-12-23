@@ -75,9 +75,13 @@ Then load the plugin, after those lines.
 
 With [TPM](https://github.com/tmux-plugins/tpm), and `prefix` + `I` to fetch it:
 
-    set -g @plugin 'git@github.com:bockets/tmux-agent-usage'
+    set -g @plugin 'bockets/tmux-agent-usage'
 
 Or clone it and run it yourself:
+
+    git clone https://github.com/bockets/tmux-agent-usage ~/code/tmux-agent-usage
+
+Then, in your tmux configuration:
 
     run-shell ~/code/tmux-agent-usage/tmux-agent-usage.tmux
 
