@@ -10,6 +10,7 @@ def span:
 def window($named):
   select(type == "object" and (.usedPercent | type) == "number")
   | { label: ($named // (.windowMinutes | span)),
+      minutes: .windowMinutes,
       left: ([([(100 - .usedPercent + 0.5 | floor), 0] | max), 100] | min) };
 
 def meter($title; windows):
@@ -33,7 +34,7 @@ def meters:
       ($extras[] | . as $extra | meter(.title // "" | sub("\\s+only$"; ""); $extra.window | window(null)))
     end;
 
-def escaped: gsub("#"; "##");
+def escaped: gsub("[\\r\\n]+"; " ") | gsub("#"; "##");
 
 def named_tone: if . < 15 then "red" elif . < 40 then "yellow" else "green" end;
 def tone: if . < 15 then "colour196" elif . < 40 then "colour220" else "colour40" end;
@@ -78,7 +79,7 @@ def short:
   {"claude": "Cl", "codex": "Cx", "antigravity": "Ag"}[$id] // (($id | initials) + $id[1:2]);
 
 def graph($style; $numbers):
-  .windows
+  (.windows | sort_by(.minutes // infinite))
   | (if $style == "ticks" then ticks elif $style == "split" then split else braille end)
   + (([.[].left] | min) as $worst
      | if $numbers and $worst < 40 then " " + ($worst | percent(tone)) else "" end);

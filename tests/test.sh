@@ -116,6 +116,15 @@ styled split error >/dev/null
 settle
 check "shows a dash in a bar style" "Er -" "$(styled split error)"
 
+cat >"$tmp/swapped.json" <<'JSON'
+[{"usage": {"primary": {"usedPercent": 100, "windowMinutes": 10080}, "secondary": {"usedPercent": 0, "windowMinutes": 300},
+  "extraRateWindows": [{"title": "Two\nlines", "window": {"usedPercent": 0, "windowMinutes": 10080}}]}}]
+JSON
+FIXTURES=$tmp styled ticks swapped >/dev/null
+settle
+check "draws the shorter window first and keeps a broken title on one line" \
+  "Sw $(cell 40 238 █)$(cell 196 238 ' ')$end$(low 196 0) T$(cell 40 238 █)$end" "$(styled ticks swapped)"
+
 printf '%s\nCodex old\n' "$(date +%s)" >"$cache/codex-oauth.line"
 styled ticks >/dev/null
 settle
