@@ -39,7 +39,10 @@ def money($code; digits):
     else "\($sign)\($number) \($code | escaped)"
     end;
 
-def balance($value): {kind: "balance", value: $value, left: (if $value | test("^[^1-9]*$") then 0 else null end)};
+def balance($value): {kind: "balance", value: $value, left: (if $value | test("^-|^[^1-9]*$") then 0 else null end)};
+
+def only_amount:
+  capture("^\\s*(?<amount>-?(?:CN)?[$¥€£]?[0-9][0-9,.]*[KMB]?(?: (?:points|credits|DIEM|[A-Z]{3}))?)").amount;
 
 def balance_window_provider: $id == "deepseek" or $id == "deepinfra" or $id == "venice";
 
@@ -48,7 +51,7 @@ def window_balance:
   | .primary
   | select(type == "object" and .windowMinutes == null)
   | .resetDescription // ""
-  | capture("(?<amount>[$¥€][0-9][0-9,.]*)").amount;
+  | capture("(?<amount>-?[$¥€]-?[0-9][0-9,.]*)").amount;
 
 def cost_balance:
   (.balance | type) == "number"
@@ -76,14 +79,15 @@ def from_details:
     | select((.label // "") | test("pending|reserved"; "i") | not)
     | select("\($section.title) \(.label)" | test("balance|credit"; "i"))
     | .value // ""
-    | select(test("[0-9]")) ]
+    | only_amount ]
   | .[0] // empty
-  | balance(if test("^-?[0-9][0-9,.]*$") then "\(.) cr" else escaped end);
+  | balance(if test("^-?[0-9][0-9,.]*[KMB]?$") then "\(.) cr" else . end);
 
 def from_login:
   .identity.loginMethod // .loginMethod // ""
-  | capture("^Balance:\\s*(?<value>[^·(]*[0-9][^·(]*)").value
-  | balance(sub("\\s+$"; "") | escaped);
+  | capture("^Balance:(?<rest>.*)").rest
+  | only_amount
+  | balance(.);
 
 def balances($credits; $windowed):
   [from_cost($windowed)] as $cost

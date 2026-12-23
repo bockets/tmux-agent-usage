@@ -217,6 +217,13 @@ check "shows Codex credits" "Codex 5h $(g 90) · 250 cr left" "$(reading codex)"
 check "shows spend without a budget" "spender €2.50 spent" "$(reading spender)"
 check "shows money in a bar style" "De \$8.50" "$(AGENT_USAGE_STYLE=ticks reading deepseek)"
 
+money deepseek '[{"usage": {"primary": {"usedPercent": 100, "resetDescription": "-$8.50 (Paid: $0.00)"}}}]'
+check "shows a debt as a depleted balance" "deepseek #[fg=red]-\$8.50#[fg=default] left" "$(reading deepseek)"
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $7.00 someone@example.com"}}}]'
+check "keeps only the amount from the plan line" "moonshot \$7.00 left" "$(reading moonshot)"
+money linkup '[{"usage": {"details": [{"title": "Account balance", "rows": [{"label": "Balance", "value": "$3.00 for someone@example.com"}]}]}}]'
+check "keeps only the amount from a detail row" "linkup \$3.00 left" "$(reading linkup)"
+
 money pi-cost '[{"sessionCostUSD": 0}]'
 check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
 
