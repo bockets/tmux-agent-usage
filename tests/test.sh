@@ -3,6 +3,7 @@ cd "$(dirname "$0")/.." || exit 1
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 unset TMUX AGENT_USAGE_PROVIDERS AGENT_USAGE_INTERVAL AGENT_USAGE_FG AGENT_USAGE_TIMEOUT AGENT_USAGE_BG AGENT_USAGE_STYLE AGENT_USAGE_NUMBERS
+export AGENT_USAGE_NOW=4000000000
 export XDG_CACHE_HOME=$tmp/cache FIXTURES=$PWD/tests/fixtures CALLS=$tmp/calls PATH=$tmp/bin:$PATH
 cache=$XDG_CACHE_HOME/tmux-agent-usage
 failures=0
@@ -10,6 +11,11 @@ failures=0
 mkdir "$tmp/bin"
 cat >"$tmp/bin/codexbar" <<'STUB'
 #!/usr/bin/env bash
+if [ "$1" = cost ]; then
+  echo "cost $3" >>"$CALLS"
+  cat "$FIXTURES/$3-cost.json" 2>/dev/null
+  exit
+fi
 echo "$3 $5" >>"$CALLS"
 sleep "${DELAY:-0}"
 cat "$FIXTURES/$3.json" 2>/dev/null || echo 'not json'
@@ -52,7 +58,7 @@ check "returns without waiting for codexbar" yes "$([ $((SECONDS - start)) -lt 2
 run >/dev/null
 run >/dev/null
 settle
-check "reads each provider once while a read is running" "antigravity cli,claude cli,codex oauth," "$(calls)"
+check "reads each provider once while a read is running" "antigravity cli,claude cli,codex oauth,cost pi," "$(calls)"
 export DELAY=0
 
 claude="Claude 5h $(g 88) 7d $(r 3) · Fable 7d $(y 21)"
@@ -175,5 +181,96 @@ FIXTURES=$tmp run >/dev/null
 settle
 check "keeps the main and tertiary windows outside Antigravity" \
   "grouped 5h $(g 99) 7d $(g 98) · Fable weekly 7d $(g 97)" "$(run)"
+
+mkdir "$tmp/money"
+export FIXTURES=$tmp/money
+money() {
+  printf '%s\n' "$2" >"$FIXTURES/$1.json"
+}
+money pi-cost '[{"sessionCostUSD": 4.2}]'
+money openrouter '[{"usage": {"primary": {"usedPercent": 20}, "providerCost": {"used": 3, "limit": 0, "currencyCode": "USD", "balance": 12.3}}}]'
+money deepseek '[{"usage": {"primary": {"usedPercent": 0, "resetDescription": "$8.50 (Paid: $8.50 / Granted: $0.00)"}}}]'
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $7.00 · $1.00 in deficit"}}}]'
+money linkup '[{"usage": {"details": [{"title": "Account balance", "rows": [{"label": "Pending debit balance", "value": "$1.00"}, {"label": "Credit balance", "value": "$0.00"}]}]}}]'
+money meshy '[{"usage": {"details": [{"title": "Credits", "rows": [{"label": "Balance", "value": "1,200"}]}]}}]'
+money factory '[{"usage": {"providerCost": {"used": 6.5, "limit": 0, "currencyCode": "USD", "period": "Extra usage balance"}}}]'
+money capped '[{"usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}, "providerCost": {"used": 45, "limit": 50, "currencyCode": "USD"}}}]'
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+money spender '[{"usage": {"providerCost": {"used": 2.5, "limit": 0, "currencyCode": "EUR"}}}]'
+
+reading() {
+  rm -rf "$cache"
+  AGENT_USAGE_PROVIDERS=$1 run >/dev/null
+  settle
+  AGENT_USAGE_PROVIDERS=$1 run
+}
+
+check "shows today's spend" "Pi \$4.20 today" "$(reading pi)"
+check "shows a balance beside a limit" "openrouter $(g 80) · \$12.30 left" "$(reading openrouter)"
+check "reads a balance in place of a placeholder window" "deepseek \$8.50 left" "$(reading deepseek)"
+check "reads a balance from the plan line" "moonshot \$7.00 left" "$(reading moonshot)"
+check "reads a balance from detail rows and marks an empty one" "linkup #[fg=red]\$0.00#[fg=default] left" "$(reading linkup)"
+check "names bare balances as credits" "meshy 1,200 cr left" "$(reading meshy)"
+check "reads a balance reported as the amount used" "factory \$6.50 left" "$(reading factory)"
+check "shows spend against a budget" "capped 5h $(g 90) · Extra #[fg=red]\$45/\$50#[fg=default]" "$(reading capped)"
+check "shows Codex credits" "Codex 5h $(g 90) · 250 cr left" "$(reading codex)"
+check "shows spend without a budget" "spender €2.50 spent" "$(reading spender)"
+check "shows money in a bar style" "De \$8.50" "$(AGENT_USAGE_STYLE=ticks reading deepseek)"
+
+money deepseek '[{"usage": {"primary": {"usedPercent": 100, "resetDescription": "-$8.50 (Paid: $0.00)"}}}]'
+check "shows a debt as a depleted balance" "deepseek #[fg=red]-\$8.50#[fg=default] left" "$(reading deepseek)"
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $7.00 someone@example.com"}}}]'
+check "keeps only the amount from the plan line" "moonshot \$7.00 left" "$(reading moonshot)"
+money linkup '[{"usage": {"details": [{"title": "Account balance", "rows": [{"label": "Balance", "value": "$3.00 for someone@example.com"}]}]}}]'
+check "keeps only the amount from a detail row" "linkup \$3.00 left" "$(reading linkup)"
+
+money pi-cost '[{"sessionCostUSD": 4.2}]'
+reading pi >/dev/null
+printf '%s 2000-01-01\nPi $9.99 today\n' "$(date +%s)" >"$cache/pi-cost.line"
+check "drops an earlier day's spend however long the interval" "" \
+  "$(AGENT_USAGE_PROVIDERS=pi AGENT_USAGE_INTERVAL=999999 run)"
+settle
+check "reads today's spend again" "Pi \$4.20 today" "$(AGENT_USAGE_PROVIDERS=pi run)"
+
+money pi-cost '[{"sessionCostUSD": 0.001}]'
+check "hides spend under a cent" "" "$(reading pi)"
+money deepseek '[{"usage": {"primary": {"usedPercent": 100, "resetDescription": "$-8.50"}}}]'
+check "marks a minus after the symbol as depleted" "deepseek #[fg=red]\$-8.50#[fg=default] left" "$(reading deepseek)"
+
+money codex '[{"credits": {"remaining": 0}, "usage": {}}]'
+check "shows an empty credit balance when there is nothing else" "Codex #[fg=red]0 cr#[fg=default] left" "$(reading codex)"
+money codex '[{"credits": {"remaining": 0}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+check "leaves out an empty credit balance beside limits" "Codex 5h $(g 90)" "$(reading codex)"
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $-8.50"}}}]'
+check "reads a debt from the plan line" "moonshot #[fg=red]\$-8.50#[fg=default] left" "$(reading moonshot)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+
+money linkup '[{"usage": {"details": [{"title": "Credits", "rows": [{"label": "Remaining", "value": "40%"}]}]}}]'
+check "does not read a percentage as credits" "linkup -" "$(reading linkup)"
+money moonshot '[{"usage": {"identity": {"loginMethod": "Balance: $7.00 AARON@example.com"}}}]'
+check "keeps no part of an address after the amount" "moonshot \$7.00 left" "$(reading moonshot)"
+money codex '[{"credits": {"remaining": -5}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+check "shows a credit debt beside limits" "Codex 5h $(g 90) · #[fg=red]-5 cr#[fg=default] left" "$(reading codex)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+
+money deepseek '[{"usage": {"primary": {"usedPercent": 0, "resetDescription": "$1.25K (Paid: $1.25K)"}}}]'
+check "keeps a balance's magnitude" "deepseek \$1.25K left" "$(reading deepseek)"
+money codex '[{"credits": {"remaining": 250}, "usage": {"primary": {"usedPercent": 10, "windowMinutes": 300}}}]'
+reading codex >/dev/null
+
+money pi-cost '[{"sessionCostUSD": 0}]'
+check "hides a provider that spent nothing" "Codex 5h $(g 90) · 250 cr left" "$(reading "pi codex")"
+
+money low '[{"usage": {"primary": {"usedPercent": 90, "windowMinutes": 300, "resetsAt": "2030-01-01T00:00:00Z"}, "secondary": {"usedPercent": 10, "windowMinutes": 10080, "resetsAt": "2030-01-05T00:00:00.250Z"}}}]'
+reading low >/dev/null
+check "counts down to the reset of a low window only" "low 5h $(r 10) ↻2h 7d $(g 90)" \
+  "$(AGENT_USAGE_PROVIDERS=low AGENT_USAGE_NOW=$((1893456000 - 7500)) run)"
+check "counts down in minutes and days" "low 5h $(r 10) ↻5m 7d $(g 90)|low 5h $(r 10) ↻3d 7d $(g 90)" \
+  "$(AGENT_USAGE_PROVIDERS=low AGENT_USAGE_NOW=$((1893456000 - 300)) run)|$(AGENT_USAGE_PROVIDERS=low AGENT_USAGE_NOW=$((1893456000 - 3 * 86400)) run)"
+check "drops the countdown once the window has reset" "low 5h $(r 10) 7d $(g 90)" "$(AGENT_USAGE_PROVIDERS=low run)"
+check "counts down in a bar style" yes \
+  "$([[ $(AGENT_USAGE_STYLE=ticks AGENT_USAGE_PROVIDERS=low AGENT_USAGE_NOW=$((1893456000 - 7200)) run) == *'10%#[fg=default] ↻2h' ]] && echo yes || echo no)"
 
 exit $((failures > 0))

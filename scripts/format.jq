@@ -7,10 +7,13 @@ def span:
   else "\(.)m"
   end;
 
+def epoch: try (sub("\\.[0-9]+"; "") | fromdateiso8601) catch null;
+
 def window($named):
   select(type == "object" and (.usedPercent | type) == "number")
   | { label: ($named // (.windowMinutes | span)),
       minutes: .windowMinutes,
+      resets: (.resetsAt // "" | epoch),
       left: ([([(100 - .usedPercent + 0.5 | floor), 0] | max), 100] | min) };
 
 def meter($title; windows):
@@ -18,8 +21,89 @@ def meter($title; windows):
   | select(length > 0)
   | { title: $title, windows: . };
 
+def escaped: gsub("[\\r\\n]+"; " ") | gsub("#"; "##");
+
+def amount:
+  (. * 100 | round) as $cents
+  | ($cents % 100) as $rest
+  | "\($cents / 100 | floor).\(if $rest < 10 then "0\($rest)" else "\($rest)" end)";
+
+def short_amount: if . == floor then "\(floor)" else amount end;
+
+def money($code; digits):
+  (if . < 0 then "-" else "" end) as $sign
+  | (fabs | digits) as $number
+  | {"USD": "$", "CNY": "¥", "EUR": "€", "GBP": "£"}[$code // "USD"] as $symbol
+  | if $code == "Credits" then "\($sign)\($number) cr"
+    elif $symbol then "\($sign)\($symbol)\($number)"
+    else "\($sign)\($number) \($code | escaped)"
+    end;
+
+def balance($value): {kind: "balance", value: $value, left: (if $value | test("^[^0-9]*-|^[^1-9]*$") then 0 else null end)};
+
+def only_amount:
+  capture("^\\s*(?<amount>-?(?:CN)?[$¥€£]?-?[0-9][0-9,.]*[KMB]?(?: (?:points|credits|DIEM|USD|CNY|EUR|GBP))?)(?=$|[\\s·(])").amount;
+
+def balance_window_provider: $id == "deepseek" or $id == "deepinfra" or $id == "venice";
+
+def window_balance:
+  select(balance_window_provider)
+  | .primary
+  | select(type == "object" and .windowMinutes == null)
+  | .resetDescription // ""
+  | capture("(?<amount>-?[$¥€]-?[0-9][0-9,.]*[KMB]?)(?=$|[\\s·(])").amount;
+
+def cost_balance:
+  (.balance | type) == "number"
+  or (((.limit // 0) <= 0) and ((.period // "") | test("balance|prepaid"; "i")));
+
+def from_cost($windowed):
+  .providerCost
+  | select(type == "object")
+  | .currencyCode as $code
+  | (.used // 0) as $used
+  | (.limit // 0) as $limit
+  | (if (.balance | type) == "number" then .balance elif cost_balance then $used else null end) as $balance
+  | (if $balance != null and ($code != "Credits" or $balance != 0 or ($windowed | not)) then balance($balance | money($code; amount)) else empty end),
+    (if $limit > 0 and ($used > 0 or ($windowed | not)) then
+       { kind: "budget", value: "\($used | money($code; short_amount))/\($limit | money($code; short_amount))",
+         left: ([(($limit - $used) * 100 / $limit), 0] | max) }
+     elif $limit <= 0 and $used > 0 and $balance == null then
+       { kind: "spend", value: "\($used | money($code; amount)) spent", left: null }
+     else empty end);
+
+def from_details:
+  [ .details[]? as $section
+    | $section.rows[]?
+    | select((.label // "") | test("balance|available|remaining"; "i"))
+    | select((.label // "") | test("pending|reserved"; "i") | not)
+    | select("\($section.title) \(.label)" | test("balance|credit"; "i"))
+    | .value // ""
+    | only_amount ]
+  | .[0] // empty
+  | balance(if test("^-?[0-9][0-9,.]*[KMB]?$") then "\(.) cr" else . end);
+
+def from_login:
+  .identity.loginMethod // .loginMethod // ""
+  | capture("^Balance:(?<rest>.*)").rest
+  | only_amount
+  | balance(.);
+
+def balances($credits; $windowed):
+  [from_cost($windowed)] as $cost
+  | [window_balance | balance(.)] as $window
+  | if any($cost[]; .kind == "balance") then $cost
+    else
+      $cost
+      + (if $window != [] then $window
+         elif ($credits | type) == "number" and ($credits != 0 or ($windowed | not)) then [balance($credits | money("Credits"; short_amount))]
+         else [from_details] as $details | if $details != [] then $details else [from_login] end
+         end)
+    end;
+
 def meters:
   (.extraRateWindows // []) as $extras
+  | ([window_balance] != []) as $balance_only
   | [ $extras[]
       | . as $extra
       | (.title // "")
@@ -30,11 +114,9 @@ def meters:
       (reduce $grouped[].group as $group ([]; if index([$group]) then . else . + [$group] end))[] as $group
       | meter($group; $grouped[] | select(.group == $group) | .span as $span | .window | window($span))
     else
-      meter(""; (.primary, .secondary, .tertiary) | window(null)),
+      meter(""; (if $balance_only then empty else .primary end, .secondary, .tertiary) | window(null)),
       ($extras[] | . as $extra | meter(.title // "" | sub("\\s+only$"; ""); $extra.window | window(null)))
     end;
-
-def escaped: gsub("[\\r\\n]+"; " ") | gsub("#"; "##");
 
 def named_tone: if . < 15 then "red" elif . < 40 then "yellow" else "green" end;
 def tone: if . < 15 then "colour196" elif . < 40 then "colour220" else "colour40" end;
@@ -42,9 +124,21 @@ def shade: if . < 15 then "colour124" elif . < 40 then "colour136" else "colour2
 
 def percent($colour): "#[fg=\($colour)]\(.)%#[fg=default]";
 
+def countdown: if .left < 40 and .resets != null then " ↻{r:\(.resets)}" else "" end;
+
 def text:
   (if .title == "" then "" else "\(.title | escaped) " end)
-  + ([.windows[] | (if .label == "" then "" else "\(.label) " end) + (.left | percent(named_tone))] | join(" "));
+  + ([.windows[] | (if .label == "" then "" else "\(.label) " end) + (.left | percent(named_tone)) + countdown] | join(" "));
+
+def coloured(tint):
+  if .left == null or .left >= 40 then .value
+  else "#[fg=\(.left | tint)]\(.value)#[fg=default]"
+  end;
+
+def money_text($windowed):
+  (if .kind == "budget" and $windowed then "Extra " else "" end)
+  + coloured(named_tone)
+  + (if .kind == "balance" then " left" else "" end);
 
 def steps($cells): . * $cells / 100 | ceil;
 def pairs: . as $all | range(0; length; 2) | $all[.:. + 2] | [.[0].left, (.[1].left // .[0].left), length == 1];
@@ -81,18 +175,42 @@ def short:
 def graph($style; $numbers):
   (.windows | sort_by(.minutes // {"5h": 300, "7d": 10080}[.label] // infinite))
   | (if $style == "ticks" then ticks elif $style == "split" then split else braille end)
-  + (([.[].left] | min) as $worst
-     | if $numbers and $worst < 40 then " " + ($worst | percent(tone)) else "" end);
+  + (min_by(.left) as $worst
+     | if $numbers and $worst.left < 40 then " " + ($worst.left | percent(tone)) + ($worst | countdown) else "" end);
 
-def graphs($style; $numbers):
-  if . == [] then "\(short) -"
-  elif $id == "antigravity" and .[0].title != "" then
-    [.[] | "\({"Gemini": "Gm", "Claude": "3p"}[.title] // (.title[0:2] | escaped)) \(graph($style; $numbers))"] | join("  ")
+def graphs($money; $style; $numbers):
+  if . == [] and $money == [] then "\(short) -"
   else
-    "\(short) " + ([.[] | (.title | .[0:1] | escaped) + graph($style; $numbers)] | join(" "))
+    (if . == [] then []
+     elif $id == "antigravity" and .[0].title != "" then
+       [[.[] | "\({"Gemini": "Gm", "Claude": "3p"}[.title] // (.title[0:2] | escaped)) \(graph($style; $numbers))"] | join("  ")]
+     else
+       [[.[] | (.title | .[0:1] | escaped) + graph($style; $numbers)] | join(" ")]
+     end) as $bars
+    | (if $id == "antigravity" and (.[0].title // "") != "" then "" else "\(short) " end)
+      + ($bars + [$money[] | coloured(tone)] | join(" "))
+  end;
+
+def spent:
+  if type == "object" and (.sessionCostUSD | type) == "number" and (.sessionCostUSD * 100 | round) > 0
+  then "\($name | escaped) \(.sessionCostUSD | money("USD"; amount))"
+  else "#hide"
   end;
 
 (.[0] | if type == "array" then .[0] else . end) as $row
-| (if ($row | type) != "object" or $row.error then [] else [$row.usage // {} | meters] end) as $meters
-| "\($name | escaped) " + (if $meters == [] then "-" else [$meters[] | text] | join(" · ") end),
-  ((true, false) as $numbers | ("ticks", "split", "braille") as $style | $meters | graphs($style; $numbers))
+| if $source == "cost" then
+    ($row | spent) as $line
+    | (if $line == "#hide" then $line else "\($line) today" end), (range(6) | $line)
+  else
+    (if ($row | type) != "object" or $row.error then [[], []]
+     else
+       $row.usage // {}
+       | [meters] as $meters
+       | [$meters, balances($row.credits.remaining; $meters != [])]
+     end) as [$meters, $money]
+    | "\($name | escaped) " + (
+        if $meters == [] and $money == [] then "-"
+        else [($meters[] | text), ($money[] | money_text($meters != []))] | join(" · ")
+        end),
+      ((true, false) as $numbers | ("ticks", "split", "braille") as $style | $meters | graphs($money; $style; $numbers))
+  end
